@@ -1330,6 +1330,7 @@
                 invoiceTouched = !!savedDraft.touched;
             }
             var autoSaveTimer = null;
+            var persistTimer = null;
 
             /* ===== Cálculo (en céntimos, sin errores de redondeo) ===== */
             function cents(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? Math.round(n * 100) : 0; }
@@ -1423,6 +1424,15 @@
                 store.set('fac.rate', state.rate); store.set('fac.mode', state.mode);
                 saveDraft();
             }
+            function schedulePersist() {
+                if (persistTimer) clearTimeout(persistTimer);
+                persistTimer = setTimeout(function () { persistTimer = null; persist(); }, 250);
+            }
+            function persistNow() {
+                if (persistTimer) clearTimeout(persistTimer);
+                persistTimer = null;
+                persist();
+            }
             function saveDraft() {
                 store.set('fac.draft', { state: JSON.parse(JSON.stringify(state)), touched: invoiceTouched });
             }
@@ -1444,14 +1454,22 @@
                 if (currentNum > lastUsed) store.set('fac.used', String(currentNum).padStart(6, '0'));
                 saveDraft();
                 if ($('#saveStatus')) $('#saveStatus').textContent = 'Guardada automáticamente · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-                renderHistory();
+                if (!$('#historyPage').hidden) renderHistory();
             }
             function scheduleInvoiceSave(force) {
-                saveDraft();
-                if (!invoiceTouched && !force) return;
                 if (autoSaveTimer) clearTimeout(autoSaveTimer);
-                if (force) saveInvoiceRecord();
-                else autoSaveTimer = setTimeout(function () { saveInvoiceRecord(); }, 300);
+                autoSaveTimer = null;
+                if (force) {
+                    persistNow();
+                    saveInvoiceRecord();
+                    return;
+                }
+                if (!invoiceTouched) return;
+                autoSaveTimer = setTimeout(function () {
+                    autoSaveTimer = null;
+                    persistNow();
+                    saveInvoiceRecord();
+                }, 1000);
             }
 
             /* ===== Vista previa ===== */
@@ -1545,14 +1563,14 @@
                     if (extras[extraIndex]) {
                         extras[extraIndex][t.dataset.clientExtra] = t.value;
                         if (!$('#app').hidden) invoiceTouched = true;
-                        persist(); render();
+                        schedulePersist(); render();
                         if (invoiceTouched) scheduleInvoiceSave(false);
                     }
                 } else if (t.dataset && t.dataset.path) {
                     if (t.type === 'radio') { if (!t.checked) return; setp(t.dataset.path, t.value); renderLines(); }
                     else setp(t.dataset.path, t.value);
                     if (!$('#app').hidden) invoiceTouched = true;
-                    persist(); render();
+                    schedulePersist(); render();
                     if (invoiceTouched) scheduleInvoiceSave(false);
                 } else if (t.dataset && t.dataset.f) {
                     var box = t.closest('.line'); var l = state.lines.filter(function (x) { return x.id === box.dataset.id; })[0];
@@ -1774,11 +1792,11 @@
 
             window.addEventListener('beforeunload', function () {
                 if (autoSaveTimer) clearTimeout(autoSaveTimer);
-                saveDraft();
+                persistNow();
                 if (invoiceTouched) saveInvoiceRecord();
             });
 
-            syncForm(); renderClients(); renderLines(); render(); renderHistory(); showPage('home');
+            syncForm(); renderClients(); renderLines(); render(); showPage('home');
         })();
     </script>
 

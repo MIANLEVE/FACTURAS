@@ -1095,10 +1095,6 @@
 
             <section class="panel">
                 <h2>Cliente</h2>
-                <details id="savedClientsDetails" class="saved-clients">
-                    <summary id="savedClientsSummary">Clientes guardados (0)</summary>
-                    <div id="savedClientsList" class="saved-clients-list"></div>
-                </details>
                 <select id="clientSel" aria-label="Clientes guardados" hidden></select>
                 <div class="row" style="margin-bottom:10px">
                     <button id="saveClient" type="button">Guardar cliente actual</button>
@@ -1115,6 +1111,15 @@
                         <button id="addClientField" type="button">+ Añadir campo</button>
                     </div>
                 </div>
+            </section>
+
+            <section class="panel saved-clients-panel">
+                <h2>Clientes guardados</h2>
+                <details id="savedClientsDetails" class="saved-clients">
+                    <summary id="savedClientsSummary">Ver lista (0)</summary>
+                    <div id="savedClientsList" class="saved-clients-list"></div>
+                </details>
+                <p class="hint">Pulsa «Usar» para cargar un cliente. Para eliminarlo, confirma la acción.</p>
             </section>
 
             <section class="panel">
@@ -1468,7 +1473,7 @@
                 var summary = $('#savedClientsSummary');
                 var list = $('#savedClientsList');
                 if (!summary || !list) return;
-                summary.textContent = 'Clientes guardados (' + clients.length + ')';
+                summary.textContent = 'Ver lista (' + clients.length + ')';
                 if (!clients.length) {
                     list.innerHTML = '<p class="hint">Todavía no hay clientes guardados.</p>';
                     return;

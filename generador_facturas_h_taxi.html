@@ -1511,6 +1511,14 @@
                     '<div class="sh-issuer"><h3 class="sh-h">DATOS DEL EMISOR</h3><dl class="kv"><dt>Nombre:</dt><dd>' + nl(is.name) + '</dd><dt>D.N.I</dt><dd>' + nl(is.dni) + '</dd></dl></div>' +
                     '<div class="sh-foot"><div class="lines"><i></i><i></i><i></i></div><div class="foot-in"><span class="c">Contacto:</span><div class="cols"><span class="phone">' + nl(is.phone) + '</span><span class="sep"></span><span class="em">' + nl(is.email) + '</span><span class="sep"></span><span class="addr">' + nl(is.addr) + '</span></div></div></div>';
             }
+            var previewRenderTimer = null;
+            function schedulePreviewRender() {
+                if (previewRenderTimer) clearTimeout(previewRenderTimer);
+                previewRenderTimer = setTimeout(function () {
+                    previewRenderTimer = null;
+                    render();
+                }, 500);
+            }
 
             function invoiceSheetHTML(inv) {
                 var snapshot = JSON.parse(JSON.stringify(state));
@@ -1569,18 +1577,18 @@
                     if (extras[extraIndex]) {
                         extras[extraIndex][t.dataset.clientExtra] = t.value;
                         if (!$('#app').hidden) invoiceTouched = true;
-                        schedulePersist(); render();
+                        schedulePersist(); schedulePreviewRender();
                         if (invoiceTouched) scheduleInvoiceSave(false);
                     }
                 } else if (t.dataset && t.dataset.path) {
                     if (t.type === 'radio') { if (!t.checked) return; setp(t.dataset.path, t.value); renderLines(); }
                     else setp(t.dataset.path, t.value);
                     if (!$('#app').hidden) invoiceTouched = true;
-                    schedulePersist(); render();
+                    schedulePersist(); schedulePreviewRender();
                     if (invoiceTouched) scheduleInvoiceSave(false);
                 } else if (t.dataset && t.dataset.f) {
                     var box = t.closest('.line'); var l = state.lines.filter(function (x) { return x.id === box.dataset.id; })[0];
-                    if (l) { l[t.dataset.f] = t.value; invoiceTouched = true; render(); scheduleInvoiceSave(false); }
+                    if (l) { l[t.dataset.f] = t.value; invoiceTouched = true; schedulePreviewRender(); scheduleInvoiceSave(false); }
                 }
             });
             document.addEventListener('change', function (e) {
@@ -1588,7 +1596,7 @@
                 if (t.dataset && t.dataset.f && t.closest('.line')) {
                     var box = t.closest('.line');
                     var l = state.lines.filter(function (x) { return x.id === box.dataset.id; })[0];
-                    if (l) { l[t.dataset.f] = t.value; invoiceTouched = true; render(); scheduleInvoiceSave(false); }
+                    if (l) { l[t.dataset.f] = t.value; invoiceTouched = true; schedulePreviewRender(); scheduleInvoiceSave(false); }
                 }
             });
             document.addEventListener('click', function (e) {

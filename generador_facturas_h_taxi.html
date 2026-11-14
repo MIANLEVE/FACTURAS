@@ -1771,12 +1771,13 @@
                     return;
                 }
 
-                // Si hay un cliente seleccionado, actualiza ESE registro aunque cambie su nombre.
-                // Si no hay selección, busca uno con el mismo nombre o crea uno nuevo.
+                // Si cambió el nombre del cliente seleccionado, crea otro registro y conserva el anterior.
                 var selected = parseInt($('#clientSel').value, 10);
-                var i = Number.isInteger(selected) && selected >= 0 && selected < clients.length
-                    ? selected
-                    : clients.findIndex(function (x) { return String(x.name || '').trim().toLowerCase() === c.name.toLowerCase(); });
+                var selectedIsValid = Number.isInteger(selected) && selected >= 0 && selected < clients.length;
+                var normalizedName = c.name.toLowerCase();
+                var selectedNameMatches = selectedIsValid && String(clients[selected].name || '').trim().toLowerCase() === normalizedName;
+                var matchingName = clients.findIndex(function (x) { return String(x.name || '').trim().toLowerCase() === normalizedName; });
+                var i = selectedNameMatches ? selected : matchingName;
 
                 if (i >= 0) clients[i] = c;
                 else {
@@ -1784,7 +1785,7 @@
                     i = clients.length - 1;
                 }
 
-                state.client = { name: c.name, tel: c.tel, addr: c.addr };
+                state.client = { name: c.name, tel: c.tel, addr: c.addr, extraFields: JSON.parse(JSON.stringify(c.extraFields)) };
                 store.set('fac.clients', clients);
                 persist();
                 renderClients();

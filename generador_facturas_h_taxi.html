@@ -398,6 +398,44 @@
             text-transform: uppercase
         }
 
+        .saved-clients {
+            margin-bottom: 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--field)
+        }
+
+        .saved-clients summary {
+            padding: 12px;
+            color: var(--accent);
+            font-weight: 700;
+            cursor: pointer
+        }
+
+        .saved-clients-list {
+            padding: 6px 10px;
+            border-top: 1px solid var(--line)
+        }
+
+        .saved-client-entry {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 2px;
+            border-bottom: 1px solid var(--line)
+        }
+
+        .saved-client-entry:last-child { border-bottom: 0 }
+        .saved-client-name { min-width: 0; overflow-wrap: anywhere; font-weight: 600 }
+        .saved-client-actions { display: flex; gap: 6px }
+        .saved-client-actions button { margin: 0; min-height: 36px; padding: 6px 10px }
+
+        @media (max-width:520px) {
+            .saved-client-entry { grid-template-columns: 1fr }
+            .saved-client-actions button { flex: 1 }
+        }
+
         .seg {
             display: flex;
             gap: 0;
@@ -1057,10 +1095,13 @@
 
             <section class="panel">
                 <h2>Cliente</h2>
+                <details id="savedClientsDetails" class="saved-clients">
+                    <summary id="savedClientsSummary">Clientes guardados (0)</summary>
+                    <div id="savedClientsList" class="saved-clients-list"></div>
+                </details>
+                <select id="clientSel" aria-label="Clientes guardados" hidden></select>
                 <div class="row" style="margin-bottom:10px">
-                    <select id="clientSel" aria-label="Clientes guardados" style="flex:1; min-width:0"></select>
-                    <button id="saveClient" type="button">Guardar</button>
-                    <button id="delClient" type="button" class="danger">Borrar</button>
+                    <button id="saveClient" type="button">Guardar cliente actual</button>
                 </div>
                 <div class="grid">
                     <label class="full">Nombre<input id="f-cname" data-path="client.name"
@@ -1418,7 +1459,25 @@
             }
             function renderClients() {
                 var sel = $('#clientSel');
+                var selected = sel.value;
                 sel.innerHTML = '<option value="">Clientes guardados…</option>' + clients.map(function (c, i) { return '<option value="' + i + '">' + esc(c.name) + '</option>'; }).join('');
+                if (selected && Number(selected) < clients.length) sel.value = selected;
+                renderSavedClients();
+            }
+            function renderSavedClients() {
+                var summary = $('#savedClientsSummary');
+                var list = $('#savedClientsList');
+                if (!summary || !list) return;
+                summary.textContent = 'Clientes guardados (' + clients.length + ')';
+                if (!clients.length) {
+                    list.innerHTML = '<p class="hint">Todavía no hay clientes guardados.</p>';
+                    return;
+                }
+                list.innerHTML = clients.map(function (client, index) {
+                    return '<div class="saved-client-entry"><span class="saved-client-name">' + esc(client.name || 'Cliente sin nombre') + '</span>' +
+                        '<div class="saved-client-actions"><button type="button" data-use-saved-client="' + index + '">Usar</button>' +
+                        '<button type="button" class="danger" data-delete-saved-client="' + index + '">Eliminar</button></div></div>';
+                }).join('');
             }
             function persist() {
                 store.set('fac.issuer', state.issuer); store.set('fac.client', state.client);
@@ -1602,6 +1661,27 @@
             document.addEventListener('click', function (e) {
                 var b = e.target.closest('button');
                 if (!b) return;
+                if (b.dataset.useSavedClient !== undefined) {
+                    var clientIndex = Number(b.dataset.useSavedClient);
+                    if (!Number.isInteger(clientIndex) || !clients[clientIndex]) return;
+                    $('#clientSel').value = String(clientIndex);
+                    $('#clientSel').dispatchEvent(new Event('change', { bubbles: true }));
+                    $('#savedClientsDetails').open = false;
+                    return;
+                }
+                if (b.dataset.deleteSavedClient !== undefined) {
+                    var deleteIndex = Number(b.dataset.deleteSavedClient);
+                    var clientToDelete = clients[deleteIndex];
+                    if (!Number.isInteger(deleteIndex) || !clientToDelete) return;
+                    if (!confirm('¿Eliminar "' + String(clientToDelete.name || 'este cliente') + '" de la lista? Las facturas ya guardadas no se borrarán.')) return;
+                    var selectedClient = parseInt($('#clientSel').value, 10);
+                    clients.splice(deleteIndex, 1);
+                    store.set('fac.clients', clients);
+                    renderClients();
+                    if (selectedClient === deleteIndex) $('#clientSel').value = '';
+                    else if (Number.isInteger(selectedClient) && selectedClient > deleteIndex) $('#clientSel').value = String(selectedClient - 1);
+                    return;
+                }
                 if (b.dataset.removeClientExtra !== undefined) {
                     var extraIndex = Number(b.dataset.removeClientExtra);
                     if (Array.isArray(state.client.extraFields)) state.client.extraFields.splice(extraIndex, 1);
@@ -1790,22 +1870,12 @@
                 persist();
                 renderClients();
                 $('#clientSel').value = String(i);
+                $('#savedClientsDetails').open = true;
                 render();
                 if (invoiceTouched) scheduleInvoiceSave(false);
                 alert('Cliente guardado correctamente.');
             });
 
-            $('#delClient').addEventListener('click', function () {
-                var i = parseInt($('#clientSel').value, 10);
-                if (!Number.isInteger(i) || i < 0 || i >= clients.length) return;
-                clients.splice(i, 1);
-                store.set('fac.clients', clients);
-                renderClients();
-                $('#clientSel').value = '';
-                state.client = { name: '', tel: '', addr: '', extraFields: [] };
-                syncForm(); persist(); render();
-                if (invoiceTouched) scheduleInvoiceSave(false);
-            });
             $('#logoFile').addEventListener('change', function (e) {
                 var f = e.target.files[0]; if (!f) return;
                 var r = new FileReader();

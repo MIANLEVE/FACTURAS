@@ -1044,7 +1044,7 @@
                 <button class="primary" id="newBtn" type="button">Nueva factura</button>
                 <button id="saveInvoice" type="button">Guardar ahora</button>
                 <button id="printBtn" type="button" hidden>Guardar como PDF</button>
-                <span class="hint" id="saveStatus" aria-live="polite">Los cambios se guardan automáticamente.</span>
+                <span class="hint" id="saveStatus" aria-live="polite">Guarda con el botón o espera el guardado automático cada 10 minutos.</span>
             </div>
 
             <section class="panel">
@@ -1132,7 +1132,8 @@
                     <button id="logoReset" type="button" class="danger">Quitar logo</button>
                 </div>
             </div>
-            <p class="hint">Los cambios se sincronizan con tu cuenta de forma automática.</p>
+            <button type="button" class="primary" id="saveDataChanges">Guardar datos</button>
+            <p class="hint">Guarda con el botón o espera el guardado automático cada 10 minutos.</p>
         </section>
     </main>
 
@@ -1324,13 +1325,13 @@
             var clients = store.get('fac.clients', []);
             var invoices = store.get('fac.invoices', []);
             var invoiceTouched = false;
+            var hasPendingChanges = false;
+            var invoiceNeedsSave = false;
             var savedDraft = store.get('fac.draft', null);
             if (savedDraft && savedDraft.state) {
                 Object.keys(savedDraft.state).forEach(function (key) { state[key] = savedDraft.state[key]; });
                 invoiceTouched = !!savedDraft.touched;
             }
-            var autoSaveTimer = null;
-            var persistTimer = null;
 
             /* ===== Cálculo (en céntimos, sin errores de redondeo) ===== */
             function cents(v) { var n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? Math.round(n * 100) : 0; }
@@ -1422,16 +1423,26 @@
             function persist() {
                 store.set('fac.issuer', state.issuer); store.set('fac.client', state.client);
                 store.set('fac.rate', state.rate); store.set('fac.mode', state.mode);
+                store.set('fac.logo', state.logo || '');
                 saveDraft();
             }
             function schedulePersist() {
-                if (persistTimer) clearTimeout(persistTimer);
-                persistTimer = setTimeout(function () { persistTimer = null; persist(); }, 2000);
+                hasPendingChanges = true;
+                updateSaveStatus();
             }
-            function persistNow() {
-                if (persistTimer) clearTimeout(persistTimer);
-                persistTimer = null;
+            function updateSaveStatus() {
+                var status = $('#saveStatus');
+                if (status) status.textContent = hasPendingChanges
+                    ? 'Cambios pendientes · guarda ahora o espera hasta 10 minutos.'
+                    : 'Todo guardado · autoguardado cada 10 minutos.';
+            }
+            function savePendingChanges() {
+                if (!hasPendingChanges) return;
                 persist();
+                if (invoiceNeedsSave) saveInvoiceRecord();
+                hasPendingChanges = false;
+                invoiceNeedsSave = false;
+                if ($('#saveStatus')) $('#saveStatus').textContent = 'Guardado · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
             }
             function saveDraft() {
                 store.set('fac.draft', { state: JSON.parse(JSON.stringify(state)), touched: invoiceTouched });
@@ -1452,25 +1463,20 @@
                 var lastUsed = parseInt(store.get('fac.used', '000000'), 10) || 0;
                 var currentNum = parseInt(state.num, 10) || 0;
                 if (currentNum > lastUsed) store.set('fac.used', String(currentNum).padStart(6, '0'));
-                saveDraft();
-                if ($('#saveStatus')) $('#saveStatus').textContent = 'Guardada automáticamente · ' + new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
                 if (!$('#historyPage').hidden) renderHistory();
             }
             function scheduleInvoiceSave(force) {
-                if (autoSaveTimer) clearTimeout(autoSaveTimer);
-                autoSaveTimer = null;
                 if (force) {
-                    persistNow();
-                    saveInvoiceRecord();
+                    hasPendingChanges = true;
+                    invoiceNeedsSave = true;
+                    savePendingChanges();
                     return;
                 }
-                if (!invoiceTouched) return;
-                autoSaveTimer = setTimeout(function () {
-                    autoSaveTimer = null;
-                    persistNow();
-                    saveInvoiceRecord();
-                }, 2500);
+                hasPendingChanges = true;
+                if (!$('#app').hidden) invoiceNeedsSave = true;
+                updateSaveStatus();
             }
+            setInterval(function () { if (hasPendingChanges) savePendingChanges(); }, 10 * 60 * 1000);
 
             /* ===== Vista previa ===== */
             function nl(s) { return esc(s); }
@@ -1546,12 +1552,12 @@
                 state.client = inv.client;
                 state.issuer = inv.issuer;
                 state.logo = inv.logo || '';
-                store.set('fac.logo', state.logo);
                 state.rate = inv.rate;
                 state.mode = inv.mode;
                 state.lines = JSON.parse(JSON.stringify(inv.lines));
                 invoiceTouched = true;
-                syncForm(); renderLines(); persist(); render(); showPage('create');
+                invoiceNeedsSave = false;
+                syncForm(); renderLines(); render(); showPage('create');
             }
 
             /* ===== Eventos ===== */
@@ -1593,7 +1599,7 @@
                     if (Array.isArray(state.client.extraFields)) state.client.extraFields.splice(extraIndex, 1);
                     renderClientExtraFields();
                     if (!$('#app').hidden) invoiceTouched = true;
-                    persist(); render();
+                    schedulePersist(); render();
                     if (invoiceTouched) scheduleInvoiceSave(false);
                     return;
                 }
@@ -1620,6 +1626,9 @@
                 if (b.dataset.editInvoice !== undefined) {
                     var editInv = invoices[Number(b.dataset.editInvoice)];
                     if (!editInv) return;
+                    if (hasPendingChanges && !confirm('Hay cambios sin guardar. ¿Quieres descartarlos y abrir esta factura?')) return;
+                    hasPendingChanges = false;
+                    invoiceNeedsSave = false;
                     loadInvoiceIntoEditor(editInv);
                     return;
                 }
@@ -1636,8 +1645,6 @@
                 }
             });
             function showPage(page) {
-                if (!$('#app').hidden && invoiceTouched) scheduleInvoiceSave(true);
-                else saveDraft();
                 var isHome = page === 'home';
                 $('#homeHeader').hidden = !isHome;
                 $('#homePage').hidden = !isHome;
@@ -1693,6 +1700,11 @@
             $('#goHistory').addEventListener('click', function () { showPage('history'); });
             $('#goData').addEventListener('click', function () { showPage('data'); });
             $('#backHome').addEventListener('click', function () { showPage('home'); });
+            $('#saveDataChanges').addEventListener('click', function () {
+                hasPendingChanges = true;
+                savePendingChanges();
+                alert('Datos guardados correctamente.');
+            });
             $('#selectAllInvoices').addEventListener('click', function () {
                 var boxes = document.querySelectorAll('[data-select-invoice]');
                 var shouldSelect = Array.prototype.some.call(boxes, function (box) { return !box.checked; });
@@ -1707,13 +1719,18 @@
             $('#addLine').addEventListener('click', function () { state.lines.push(newLine()); invoiceTouched = true; renderLines(); render(); scheduleInvoiceSave(false); });
             $('#saveInvoice').addEventListener('click', function () { invoiceTouched = true; scheduleInvoiceSave(true); alert('Factura guardada correctamente.'); });
             $('#newBtn').addEventListener('click', function () {
-                if (invoiceTouched) scheduleInvoiceSave(true);
+                if (invoiceNeedsSave) {
+                    if (confirm('Hay cambios sin guardar. ¿Quieres guardarlos antes de crear otra factura?')) savePendingChanges();
+                    else invoiceNeedsSave = false;
+                }
                 var lastUsed = parseInt(store.get('fac.used', '000000'), 10) || 0;
                 var currentNum = parseInt(state.num, 10) || 0;
                 state.num = String(Math.max(lastUsed, currentNum) + 1).padStart(6, '0');
                 state.date = todayISO(); state.lines = [newLine()];
                 invoiceTouched = false;
-                saveDraft();
+                hasPendingChanges = true;
+                invoiceNeedsSave = false;
+                updateSaveStatus();
                 syncForm(); renderLines(); render(); window.scrollTo({ top: 0 });
             });
             $('#addClientField').addEventListener('click', function () {
@@ -1730,7 +1747,7 @@
                 if (!Number.isInteger(i) || !c) return;
                 state.client = { name: c.name || '', tel: c.tel || '', addr: c.addr || '', extraFields: Array.isArray(c.extraFields) ? JSON.parse(JSON.stringify(c.extraFields)) : [] };
                 invoiceTouched = true;
-                syncForm(); persist(); render(); scheduleInvoiceSave(false);
+                syncForm(); schedulePersist(); render(); scheduleInvoiceSave(false);
             });
 
             $('#saveClient').addEventListener('click', function () {
@@ -1783,17 +1800,17 @@
             $('#logoFile').addEventListener('change', function (e) {
                 var f = e.target.files[0]; if (!f) return;
                 var r = new FileReader();
-                r.onload = function () { state.logo = r.result; store.set('fac.logo', state.logo); $('#logoPrev').src = state.logo; render(); persist(); if (invoiceTouched) scheduleInvoiceSave(false); };
+                r.onload = function () { state.logo = r.result; $('#logoPrev').src = state.logo; render(); schedulePersist(); if (invoiceTouched) scheduleInvoiceSave(false); };
                 r.readAsDataURL(f);
             });
-            $('#logoReset').addEventListener('click', function () { state.logo = ''; store.set('fac.logo', ''); $('#logoPrev').src = LOGO_DATA; render(); persist(); if (invoiceTouched) scheduleInvoiceSave(false); });
+            $('#logoReset').addEventListener('click', function () { state.logo = ''; $('#logoPrev').src = LOGO_DATA; render(); schedulePersist(); if (invoiceTouched) scheduleInvoiceSave(false); });
             /* El botón de PDF solo aparece si la página está abierta fuera del visor (donde imprimir funciona). */
             try { if (window.self === window.top) { $('#printBtn').hidden = false; $('#printBtn').addEventListener('click', function () { invoiceTouched = true; scheduleInvoiceSave(true); window.print(); }); } } catch (e) { }
 
-            window.addEventListener('beforeunload', function () {
-                if (autoSaveTimer) clearTimeout(autoSaveTimer);
-                persistNow();
-                if (invoiceTouched) saveInvoiceRecord();
+            window.addEventListener('beforeunload', function (event) {
+                if (!hasPendingChanges) return;
+                event.preventDefault();
+                event.returnValue = '';
             });
 
             syncForm(); renderClients(); renderLines(); render(); showPage('home');

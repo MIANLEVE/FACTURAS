@@ -1281,7 +1281,7 @@
         window.__cloudSave = (key, value) => {
             pendingSyncValues.set(key, value);
             if (syncTimer) clearTimeout(syncTimer);
-            syncTimer = setTimeout(flushCloudSync, 450);
+            syncTimer = setTimeout(flushCloudSync, 700);
         };
         window.addEventListener('pagehide', flushCloudSync);
         pendingLocal.forEach((serialized, key) => {
@@ -1426,7 +1426,7 @@
             }
             function schedulePersist() {
                 if (persistTimer) clearTimeout(persistTimer);
-                persistTimer = setTimeout(function () { persistTimer = null; persist(); }, 250);
+                persistTimer = setTimeout(function () { persistTimer = null; persist(); }, 2000);
             }
             function persistNow() {
                 if (persistTimer) clearTimeout(persistTimer);
@@ -1469,7 +1469,7 @@
                     autoSaveTimer = null;
                     persistNow();
                     saveInvoiceRecord();
-                }, 1000);
+                }, 2500);
             }
 
             /* ===== Vista previa ===== */
